@@ -2,11 +2,31 @@
 
 Design a Kubernetes cluster, read the plan, press a button, and Groundwork builds it. On AWS (EKS), Azure (AKS), Google Cloud (GKE) or your own Linux servers (K3s). Then download all the infrastructure code and keep it.
 
+![Groundwork connects a test server, shows the plan, waits for approval, builds a Kubernetes cluster and offers the code to download](images/demo.gif)
+
+*A real run on the free test server. The build part is shown 4 times faster.*
+
 > **Early version.** Small development clusters were built and deleted for real on AWS, Azure and Google Cloud. Production clusters were not. Test it in a separate account first.
 
 This repository holds the steps and the start files. The app itself is a ready-made container image, and its source code is not public.
 
 **Choose one:** [on your computer, free](#try-it-for-free-without-a-cloud) · [on a server in your AWS account](#on-a-server-in-your-aws-account) · [one job, then finished](#run-one-job-start-build-take-the-code-finished) · [keep it running](#keep-it-running)
+
+## What it looks like
+
+**Design it.** The price and the diagram change while you edit.
+
+![The design page with a small AWS cluster of 2 machines for about $170 a month](images/design.png)
+
+**Read the plan, then approve it.** You see every item before anything is built.
+
+![The approval page lists 50 items to create, with the buttons Yes, build it and No, go back](images/plan.png)
+
+**Use it, and take the code with you.**
+
+![The finished cluster with its version, machines, cost and first commands](images/ready.png)
+
+*The last two pictures show the example with sample data that is built into the app.*
 
 ## Try it for free, without a cloud
 
@@ -73,7 +93,7 @@ You need no Docker, no terminal and no keys. This makes one small server with ht
 
 **3. Build, and take your code**
 
-1. Open **Design**, choose AWS and a name. For the cheapest test, choose **Small** machines and set the fewest and the most to 2 (about $170 a month, or $0.25 an hour). You can skip the AI key. Press **Review plan**.
+1. Open **Design**, choose AWS and a name. For the cheapest test, choose **Small** machines and set the fewest and the most to 2 (about $170 a month, or $0.23 an hour). You can skip the AI key. Press **Review plan**.
 2. Read the plan and its cost. Press **Yes, build it**. A cluster often takes 10 to 20 minutes.
 3. When it is ready, open **Manage** and download your code.
 

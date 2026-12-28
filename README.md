@@ -37,8 +37,16 @@ docker logs groundwork
 ```
 
 1. Open http://localhost:8080 and create your account with the setup code from the log.
-2. Connect your cloud, design, and approve the plan.
+2. Connect your cloud, design, and approve the plan. Groundwork needs a cloud sign-in for this: see below.
 3. When the build is done, press **Download everything**. Groundwork stops by itself 15 minutes later, or when you press **Stop now**.
+
+**On your own computer with AWS:** the command above can't sign in to AWS by itself. If the AWS CLI already works on your computer, start Groundwork with this command instead. It lets Groundwork read your AWS profile, but not change it:
+
+```
+docker run -d --name groundwork -e GROUNDWORK_ONE_JOB=1 -p 127.0.0.1:8080:8080 -v "$HOME/.aws:/home/app/.aws:ro" -v groundwork_data:/data ghcr.io/syedammarsuhail/groundwork
+```
+
+No AWS CLI? Use [a server in your AWS account](#on-a-server-in-your-aws-account). For Azure, Google Cloud and your own servers, see [Keep it running](#keep-it-running).
 
 What you built keeps running. The code is also saved, so you can copy it after Groundwork has stopped: `docker cp groundwork:/data/finished .`
 
@@ -65,7 +73,7 @@ You need no Docker, no terminal and no keys. This makes one small server with ht
 
 **3. Build, and take your code**
 
-1. Open **Design**, choose AWS and a name, and press **Review plan**.
+1. Open **Design**, choose AWS and a name. For the cheapest test, choose **Small** machines and set the fewest and the most to 2 (about $170 a month, or $0.25 an hour). You can skip the AI key. Press **Review plan**.
 2. Read the plan and its cost. Press **Yes, build it**. A cluster often takes 10 to 20 minutes.
 3. When it is ready, open **Manage** and download your code.
 

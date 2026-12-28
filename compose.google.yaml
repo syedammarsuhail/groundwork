@@ -1,0 +1,8 @@
+# Optional: signs in to Google Cloud with a key file or a federation config file on this machine.
+# On a Google Cloud machine you don't need it: the attached service account is used.
+services:
+  groundwork:
+    environment:
+      GOOGLE_APPLICATION_CREDENTIALS: /run/google.json
+    volumes:
+      - ${GOOGLE_FILE:?set GOOGLE_FILE in .env to the full path of the file}:/run/google.json:ro

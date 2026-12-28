@@ -1,0 +1,26 @@
+Groundwork: terms of use
+Copyright 2026 Ammar Suhail (NebuLens). All rights reserved.
+
+These terms cover the Groundwork app, its container images and its licence keys.
+
+What you may do
+- You may install and use the app for your own work or business, for free or with a Pro key, within the limits of your plan.
+- A Pro key is for one installation, until the date in the key.
+- The infrastructure code that you download for your own environments is yours to keep, use and change, also without Groundwork.
+- You may copy and change the start files in this repository to run the app.
+
+What you may not do
+- Sell or share the app or your licence key.
+- Remove or go around the licence check, or try to turn the app back into source code, except where the law allows it.
+
+You decide what is built
+The app builds, changes or deletes something only after a person on your side approves the plan. Read each plan first. The AI agents and the
+cost estimates can be wrong. You are responsible for your cloud and AI accounts and their bills, your keys, your backups, and who can open the app.
+
+No warranty
+Groundwork is an early version. It is provided "as is", without warranties of any kind, to the extent the law allows. To the extent the law
+allows, we are not liable for indirect loss, lost profits, lost data, cloud or AI bills, or business interruption. Our total liability is
+limited to what you paid us in the 12 months before the claim, or CAD 100 if you paid nothing.
+
+The app includes open-source software. Those parts keep their own licences.
+The laws of Ontario, Canada apply.

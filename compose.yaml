@@ -1,0 +1,31 @@
+name: groundwork
+services:
+  groundwork:
+    container_name: groundwork
+    image: ghcr.io/syedammarsuhail/groundwork:${GROUNDWORK_VERSION:-latest}
+    init: true
+    ports:
+      - "${GROUNDWORK_BIND:-127.0.0.1}:8080:8080"   # this computer only; on a server, put an HTTPS proxy in front
+    environment:
+      GROUNDWORK_PASSWORD: ${GROUNDWORK_PASSWORD:-}   # optional setup password; empty means a code in the log
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      XAI_API_KEY: ${XAI_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      AZURE_TENANT_ID: ${AZURE_TENANT_ID:-}
+      AZURE_CLIENT_ID: ${AZURE_CLIENT_ID:-}
+      AZURE_CLIENT_SECRET: ${AZURE_CLIENT_SECRET:-}
+      GROUNDWORK_SECRET_KEY: ${GROUNDWORK_SECRET_KEY:-}
+      GROUNDWORK_AGENTS: ${GROUNDWORK_AGENTS:-}
+      GROUNDWORK_HOSTS: ${GROUNDWORK_HOSTS:-localhost,127.0.0.1}
+      GROUNDWORK_HTTPS: ${GROUNDWORK_HTTPS:-0}
+      GROUNDWORK_ONE_JOB: ${GROUNDWORK_ONE_JOB:-0}   # 1: build one thing, save its code, then stop
+      GROUNDWORK_LICENSE: ${GROUNDWORK_LICENSE:-}     # optional Pro key. You can also paste it in the app
+    volumes:
+      - data:/data              # database and OpenTofu state: back this up
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 30s
+volumes:
+  data:

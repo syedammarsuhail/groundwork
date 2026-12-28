@@ -1,0 +1,283 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Groundwork on one small server in your own AWS account, with https. About 22 US dollars a month while it runs.
+  Before you delete this stack, delete the environments in the app. The records of what it built are on this server.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - { Label: { default: "You can leave these as they are" }, Parameters: [OneJob, Visitors, Size, Image] }
+    ParameterLabels:
+      OneJob: { default: "Switch the server off when the job is done" }
+      Visitors: { default: "Who can open the page" }
+      Size: { default: "Server size" }
+      Image: { default: "Operating system" }
+
+Parameters:
+  OneJob:
+    Type: String
+    Default: "no"
+    AllowedValues: ["no", "yes"]
+    Description: "yes: after a build, Groundwork saves the code and the server switches itself off 15 minutes later. What you built keeps running."
+  Visitors:
+    Type: String
+    Default: 0.0.0.0/0
+    AllowedPattern: ^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$
+    ConstraintDescription: Write it like 0.0.0.0/0 or 198.51.100.7/32.
+    Description: "0.0.0.0/0 means everyone can see the sign-in page. For only you, write your internet address with /32 at the end."
+  Size:
+    Type: String
+    Default: t3.small
+    AllowedValues: [t3.small, t3.medium, t3.large]
+  Image:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+
+Resources:
+  Network:
+    Type: AWS::EC2::VPC
+    Properties: { CidrBlock: 10.99.0.0/24, EnableDnsHostnames: true, Tags: [{ Key: Name, Value: groundwork }] }
+  Gateway:
+    Type: AWS::EC2::InternetGateway
+  GatewayLink:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties: { VpcId: !Ref Network, InternetGatewayId: !Ref Gateway }
+  Subnet:
+    Type: AWS::EC2::Subnet
+    Properties: { VpcId: !Ref Network, CidrBlock: 10.99.0.0/26, AvailabilityZone: !Select [0, !GetAZs ""] }
+  Routes:
+    Type: AWS::EC2::RouteTable
+    Properties: { VpcId: !Ref Network }
+  ToInternet:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayLink
+    Properties: { RouteTableId: !Ref Routes, DestinationCidrBlock: 0.0.0.0/0, GatewayId: !Ref Gateway }
+  SubnetRoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref Subnet, RouteTableId: !Ref Routes }
+
+  Firewall:  # web only. There is no SSH: administration goes through AWS Systems Manager.
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Groundwork, web only
+      VpcId: !Ref Network
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0, Description: https certificate and redirect }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: !Ref Visitors, Description: the app }
+
+  # The server itself can do almost nothing. To build, it borrows the limited role GroundworkAccess, which you make in the app.
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: sts:AssumeRole }]
+      Policies:
+        - PolicyName: server
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - { Effect: Allow, Action: sts:AssumeRole, Resource: !Sub "arn:${AWS::Partition}:iam::*:role/GroundworkAccess" }
+              - Effect: Allow
+                Action: ["ssm:UpdateInstanceInformation", "ssmmessages:*", "ec2messages:*"]
+                Resource: "*"
+  Profile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: { Roles: [!Ref Role] }
+
+  # The address is on its own network card, so the server has it from its first second.
+  Card:
+    Type: AWS::EC2::NetworkInterface
+    Properties: { SubnetId: !Ref Subnet, GroupSet: [!Ref Firewall] }
+  Address:
+    Type: AWS::EC2::EIP
+    DependsOn: GatewayLink
+    Properties: { Domain: vpc, Tags: [{ Key: Name, Value: groundwork }] }
+  AddressLink:
+    Type: AWS::EC2::EIPAssociation
+    Properties: { AllocationId: !GetAtt Address.AllocationId, NetworkInterfaceId: !Ref Card }
+
+  Data:  # accounts, designs and the records of what was built. A copy stays when you delete the stack.
+    Type: AWS::EC2::Volume
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      AvailabilityZone: !GetAtt Subnet.AvailabilityZone
+      Size: 10
+      VolumeType: gp3
+      Encrypted: true
+      Tags: [{ Key: Name, Value: groundwork-data }]
+  DataLink:
+    Type: AWS::EC2::VolumeAttachment
+    Properties: { VolumeId: !Ref Data, InstanceId: !Ref Server, Device: /dev/sdf }
+
+  Server:
+    Type: AWS::EC2::Instance
+    DependsOn: [ToInternet, SubnetRoutes, AddressLink]
+    Properties:
+      ImageId: !Ref Image
+      InstanceType: !Ref Size
+      CreditSpecification: { CPUCredits: standard }  # never pays extra for bursts
+      IamInstanceProfile: !Ref Profile
+      MetadataOptions: { HttpTokens: required, HttpPutResponseHopLimit: 2 }  # 2: the container is one step further
+      BlockDeviceMappings:
+        - { DeviceName: /dev/xvda, Ebs: { VolumeSize: 20, VolumeType: gp3, Encrypted: true } }
+      NetworkInterfaces:
+        - { DeviceIndex: "0", NetworkInterfaceId: !Ref Card }
+      Tags: [{ Key: Name, Value: groundwork }]
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          mkdir -p /opt/groundwork && cd /opt/groundwork
+          (umask 077; cat > settings) <<'END-OF-FILE'
+          IP='${Address}'
+          ONE_JOB='${OneJob}'
+          DISK=/dev/sdf
+          READY='${ReadyLink}'
+          END-OF-FILE
+          cat > report.sh <<'END-OF-FILE'
+          tell_aws() { curl -fsS --retry 5 -X PUT -H 'Content-Type:' --data-binary "$1" "$READY"; }
+          report_ok() { tell_aws "{\"Status\":\"SUCCESS\",\"Reason\":\"Groundwork is ready\",\"UniqueId\":\"link\",\"Data\":\"$1\"}"; }
+          report_bad() { tell_aws "{\"Status\":\"FAILURE\",\"Reason\":\"$1\",\"UniqueId\":\"link\",\"Data\":\"none\"}"; }
+          END-OF-FILE
+          cat > server.sh <<'END-OF-FILE'
+          #!/bin/bash
+          # Installs Groundwork with https on a new server.
+          #   server.sh install          first start
+          #   server.sh update           a newer version; accounts and records stay
+          set -Eeuo pipefail
+          cd /opt/groundwork
+          . ./settings
+          . ./report.sh
+          CADDY=public.ecr.aws/docker/library/caddy:2.11.9
+          step="start"
+          trap 'trap - ERR; report_bad "Groundwork could not finish this step: $step"; exit 1' ERR
+
+          fetch() {
+            step="download Groundwork"
+            for try in 1 2 3 4 5; do
+              if docker pull -q ghcr.io/syedammarsuhail/groundwork:latest >/dev/null; then return 0; fi
+              sleep 10
+            done
+            return 1
+          }
+
+          start_app() {
+            step="start Groundwork"
+            # Opens the saved AI key. It is not on the data disk, so a copy of that disk alone doesn't give the key away.
+            grep -q '^GROUNDWORK_SECRET_KEY=' app.env || echo "GROUNDWORK_SECRET_KEY=$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')" >> app.env
+            systemctl stop groundwork-finish >/dev/null 2>&1 || true
+            docker rm -f groundwork >/dev/null 2>&1 || true
+            restart=unless-stopped
+            if [ "$ONE_JOB" = yes ]; then restart=no; fi
+            # Only Caddy can reach the app, so its word about the visitor's address can be trusted.
+            docker run -d --name groundwork --network groundwork --restart $restart --init --stop-timeout 30 \
+              --cap-drop ALL --security-opt no-new-privileges:true -v /data/groundwork:/data --env-file app.env ghcr.io/syedammarsuhail/groundwork:latest >/dev/null
+            # After a power cut Docker can forget that a new container was running. This starts both at every boot.
+            cat > /etc/systemd/system/groundwork.service <<'END'
+          [Unit]
+          Requires=docker.service
+          After=docker.service
+          [Service]
+          Type=oneshot
+          ExecStart=/usr/bin/docker start groundwork caddy
+          [Install]
+          WantedBy=multi-user.target
+          END
+            # One job: when Groundwork says that it is done, the server switches itself off. A normal restart doesn't count.
+            cat > /etc/systemd/system/groundwork-finish.service <<'END'
+          [Unit]
+          After=groundwork.service
+          [Service]
+          ExecStart=/bin/sh -c 'docker wait groundwork; docker logs --tail 1 groundwork 2>&1 | grep -q "The job is done" && systemctl poweroff'
+          [Install]
+          WantedBy=multi-user.target
+          END
+            systemctl daemon-reload && systemctl enable -q groundwork
+            if [ "$ONE_JOB" = yes ]; then systemctl enable -q groundwork-finish && systemctl start groundwork-finish; fi
+            sync
+          }
+
+          wait_ready() {
+            step="get the https certificate and open the page"
+            for _ in $(seq 100); do
+              if curl -fs -m 5 -o /dev/null --connect-to "::127.0.0.1:" "https://$IP/api/health"; then return 0; fi
+              sleep 5
+            done
+            docker logs --tail 5 caddy 2>&1 | cut -c1-400 || true
+            return 1
+          }
+
+          if [ "$1" = update ]; then
+            fetch; start_app; wait_ready; echo "Groundwork is updated."; exit 0
+          fi
+
+          step="prepare the server"
+          fallocate -l 2G /swap && chmod 600 /swap && mkswap /swap >/dev/null && swapon /swap && echo '/swap none swap sw 0 0' >> /etc/fstab
+          step="install Docker"
+          dnf install -y -q docker
+
+          step="prepare the data disk"
+          for _ in $(seq 60); do [ -b "$DISK" ] && break; sleep 5; done
+          # A disk that already holds data, such as a restored backup, is kept as it is.
+          blkid "$DISK" >/dev/null || mkfs.ext4 -q "$DISK"
+          mkdir -p /data
+          echo "UUID=$(blkid -s UUID -o value "$DISK") /data ext4 defaults,nofail 0 2" >> /etc/fstab
+          mount /data
+          mkdir -p /data/groundwork /data/caddy && chown 10001 /data/groundwork && chmod 700 /data/groundwork
+          # Docker must not start the app before its data is there.
+          mkdir -p /etc/systemd/system/docker.service.d
+          printf '[Unit]\nRequiresMountsFor=/data\n' > /etc/systemd/system/docker.service.d/data.conf
+          systemctl daemon-reload && systemctl enable docker && systemctl restart docker
+
+          fetch
+          CODE=$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')
+          umask 077
+          cat > app.env <<END
+          GROUNDWORK_PASSWORD=$CODE
+          GROUNDWORK_HTTPS=1
+          GROUNDWORK_HOSTS=$IP
+          GROUNDWORK_ONE_JOB=$(if [ "$ONE_JOB" = yes ]; then echo 1; else echo 0; fi)
+          FORWARDED_ALLOW_IPS=*
+          END
+          umask 022
+          # default_sni: browsers don't send a name when the address is a number.
+          cat > Caddyfile <<END
+          {
+            default_sni $IP
+          }
+          https://$IP {
+            tls {
+              issuer acme {
+                profile shortlived
+              }
+            }
+            reverse_proxy groundwork:8080
+          }
+          END
+          docker network create groundwork >/dev/null
+          start_app
+          step="start the https part"
+          docker run -d --name caddy --network groundwork --restart unless-stopped -p 80:80 -p 443:443 \
+            -v /opt/groundwork/Caddyfile:/etc/caddy/Caddyfile:ro -v /data/caddy:/data "$CADDY" >/dev/null
+          wait_ready
+          sync
+          report_ok "https://$IP/setup#$CODE"
+          END-OF-FILE
+          chmod 700 server.sh report.sh
+          ./server.sh install
+
+  ReadyLink:
+    Type: AWS::CloudFormation::WaitConditionHandle
+  Ready:  # the stack is finished only when the page really opens
+    Type: AWS::CloudFormation::WaitCondition
+    DependsOn: DataLink
+    Properties: { Handle: !Ref ReadyLink, Timeout: "1200", Count: 1 }
+
+Outputs:
+  OpenThisFirst:
+    Description: Open this link and create your account. It works until the first account exists.
+    Value: !Select [3, !Split ['"', !GetAtt Ready.Data]]
+  Address:
+    Description: The address of your Groundwork from then on.
+    Value: !Sub "https://${Address}/app"

@@ -1,0 +1,5 @@
+# Optional: lets the container use the AWS profiles on this computer. Not for servers, which should use an IAM role.
+services:
+  groundwork:
+    volumes:
+      - ${AWS_FOLDER:?}:/home/app/.aws:ro

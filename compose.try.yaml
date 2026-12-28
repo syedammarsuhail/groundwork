@@ -1,0 +1,32 @@
+# Try Groundwork without a cloud: the app, and one pretend Linux server on this computer to build a real K3s cluster on.
+# The pretend server runs as a privileged container, so use this on your own computer only, never on a shared server.
+#   Start:  docker compose -f compose.try.yaml up -d
+#   Remove: docker compose -f compose.try.yaml down -v     (deletes the test cluster and everything saved)
+name: groundwork-try
+services:
+  groundwork:
+    image: ${GROUNDWORK_IMAGE:-ghcr.io/syedammarsuhail/groundwork:latest}
+    init: true
+    ports: ["127.0.0.1:${TRY_PORT:-8080}:8080"]
+    environment:
+      GROUNDWORK_SSH_KEY: /key/key
+      GROUNDWORK_TEST_SERVER: try@172.30.77.10
+      GROUNDWORK_ONE_JOB: ${GROUNDWORK_ONE_JOB:-0}   # 1: build one thing, save its code, then stop
+    volumes: ["data:/data", "key:/key:ro"]
+    networks: [try]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on: { server: { condition: service_healthy } }
+  server:
+    image: ghcr.io/syedammarsuhail/groundwork-testserver:latest
+    hostname: testserver
+    privileged: true          # systemd and Kubernetes inside a container need it
+    cgroup: private
+    tmpfs: [/run]             # not /tmp: programs may not run from a tmpfs, and the installer needs that
+    volumes: ["key:/key", "rancher:/var/lib/rancher", "kubelet:/var/lib/kubelet"]
+    networks: { try: { ipv4_address: 172.30.77.10 } }
+    healthcheck: { test: ["CMD", "systemctl", "is-active", "ssh"], interval: 3s, timeout: 3s, retries: 30 }
+networks:
+  try:
+    ipam: { config: [{ subnet: 172.30.77.0/24 }] }
+volumes: { data: , key: , rancher: , kubelet: }

@@ -1,0 +1,7 @@
+# Optional: gives Groundwork the SSH key for your own servers. It is mounted read-only and never copied.
+services:
+  groundwork:
+    environment:
+      GROUNDWORK_SSH_KEY: /run/ssh_key
+    volumes:
+      - ${SSH_KEY_FILE:?set SSH_KEY_FILE in .env to the full path of the private key}:/run/ssh_key:ro

@@ -79,7 +79,7 @@ You need no Docker, no terminal and no keys. This makes one small server with ht
 
 **4. Clean up, so that nothing keeps costing money**
 
-1. **First** delete the cluster in Groundwork: **Manage**, then **Delete this environment**. Approve the deletion plan and wait until it is gone. If the server has switched itself off, start it again in **EC2** first.
+1. **First** delete the cluster in Groundwork: **Manage**, then **Delete this environment**. Approve the deletion plan and wait until it is gone. If the server has switched itself off, start it again in **EC2** first. If the deletion stops with an error, start it once more: it continues where it stopped.
 2. Then delete the two stacks in CloudFormation: `groundwork-access` and `groundwork`.
 3. A last copy of the data stays as a snapshot in **EC2, Snapshots**. Delete it when you don't need it any more.
 

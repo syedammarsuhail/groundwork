@@ -40,13 +40,13 @@ docker logs groundwork
 2. Connect your cloud, design, and approve the plan. Groundwork needs a cloud sign-in for this: see below.
 3. When the build is done, press **Download everything**. Groundwork stops by itself 15 minutes later, or when you press **Stop now**.
 
-**On your own computer with AWS:** the command above can't sign in to AWS by itself. If the AWS CLI already works on your computer, start Groundwork with this command instead. It lets Groundwork read your AWS profile, but not change it:
+**On your own computer with AWS (Windows or Mac):** the command above can't sign in to AWS by itself. If the AWS CLI already works on your computer, start Groundwork with this command instead. It lets Groundwork read your AWS profile, but not change it:
 
 ```
 docker run -d --name groundwork -e GROUNDWORK_ONE_JOB=1 -p 127.0.0.1:8080:8080 -v "$HOME/.aws:/home/app/.aws:ro" -v groundwork_data:/data ghcr.io/syedammarsuhail/groundwork
 ```
 
-No AWS CLI? Use [a server in your AWS account](#on-a-server-in-your-aws-account). For Azure, Google Cloud and your own servers, see [Keep it running](#keep-it-running).
+No AWS CLI, or on Linux? Use [a server in your AWS account](#on-a-server-in-your-aws-account). For Azure, Google Cloud and your own servers, see [Keep it running](#keep-it-running).
 
 What you built keeps running. The code is also saved, so you can copy it after Groundwork has stopped: `docker cp groundwork:/data/finished .`
 
